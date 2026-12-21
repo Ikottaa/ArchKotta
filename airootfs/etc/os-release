@@ -1,0 +1,5 @@
+NAME="archKotta"
+PRETTY_NAME="archKotta Linux"
+ID=archkotta
+ID_LIKE=arch
+ANSI_COLOR="0;36"
