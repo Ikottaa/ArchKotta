@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -e
+[[ $EUID -ne 0 ]] && exec sudo "$0" "$@"
+clear
+echo "=================================================="
+echo "        Установщик archKotta Linux на диск        "
+echo "=================================================="
+lsblk -d -p -n -o NAME,SIZE,MODEL | grep -v "loop\|sr0\|zram"
+echo ""
+echo "  1) Авторазметка всего диска (ВСЕ ДАННЫЕ БУДУТ УДАЛЕНЫ)"
+echo "  2) Ручной выбор разделов (безопасно для Dual-Boot с Windows)"
+read -rp "Ваш выбор [1/2]: " MODE
+if [[ "$MODE" == "1" ]]; then
+    read -rp "Диск (например /dev/nvme0n1 или /dev/sda): " DISK
+    [[ -b "$DISK" ]] || { echo "Диск не найден!"; exit 1; }
+    read -rp "ТОЧНО стереть ВСЁ на $DISK? Введите YES: " CONFIRM
+    [[ "$CONFIRM" == "YES" ]] || exit 1
+    parted -s "$DISK" mklabel gpt
+    parted -s "$DISK" mkpart "EFI" fat32 1MiB 1025MiB
+    parted -s "$DISK" set 1 esp on
+    parted -s "$DISK" mkpart "ROOT" ext4 1025MiB 100%
+    if [[ "$DISK" == *"nvme"* || "$DISK" == *"mmcblk"* ]]; then EFI_PART="${DISK}p1"; ROOT_PART="${DISK}p2"; else EFI_PART="${DISK}1"; ROOT_PART="${DISK}2"; fi
+    mkfs.fat -F32 "$EFI_PART"
+    mkfs.ext4 -F "$ROOT_PART"
+elif [[ "$MODE" == "2" ]]; then
+    lsblk -p -o NAME,SIZE,FSTYPE,MOUNTPOINT,LABEL | grep -v "loop\|zram"
+    read -rp "EFI-раздел (например /dev/nvme0n1p1): " EFI_PART
+    read -rp "Корневой раздел / (например /dev/nvme0n1p5): " ROOT_PART
+    read -rp "Форматировать $ROOT_PART в ext4? [y/N]: " FMT
+    [[ "$FMT" =~ ^[Yy]$ ]] && mkfs.ext4 -F "$ROOT_PART"
+else exit 1; fi
+read -rp "Имя пользователя (латиницей, например ilya): " NEW_USER
+while true; do
+    read -rsp "Пароль для $NEW_USER и root: " PASS1; echo ""
+    read -rsp "Повторите пароль: " PASS2; echo ""
+    [[ "$PASS1" == "$PASS2" && -n "$PASS1" ]] && break
+    echo "Пароли не совпадают!"
+done
+read -rp "Имя ПК (hostname, по умолчанию archkotta-pc): " HNAME
+HNAME=${HNAME:-archkotta-pc}
+mount "$ROOT_PART" /mnt && mkdir -p /mnt/boot/efi && mount "$EFI_PART" /mnt/boot/efi
+unsquashfs -f -d /mnt /run/archiso/bootmnt/arch/x86_64/airootfs.sfs
+genfstab -U /mnt >> /mnt/etc/fstab
+echo "$HNAME" > /mnt/etc/hostname
+arch-chroot /mnt /bin/bash -c "ln -sf /usr/share/zoneinfo/Asia/Krasnoyarsk /etc/localtime && hwclock --systohc && locale-gen && (userdel -r liveuser 2>/dev/null || true) && rm -f /etc/sudoers.d/liveuser /etc/sddm.conf.d/autologin.conf && useradd -m -G wheel,audio,video,storage,optical -s /usr/bin/fish $NEW_USER && echo $NEW_USER:$PASS1 | chpasswd && echo root:$PASS1 | chpasswd && echo '%wheel ALL=(ALL:ALL) ALL' > /etc/sudoers.d/wheel && (systemctl disable systemd-networkd systemd-resolved choose-mirror pacman-init 2>/dev/null || true) && systemctl enable NetworkManager bluetooth power-profiles-daemon sddm && rm -f /home/$NEW_USER/Desktop/archkotta-install.desktop && mkinitcpio -P && sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 quiet nvidia_drm.modeset=1"/' /etc/default/grub && sed -i 's/^#GRUB_DISABLE_OS_PROBER=false/GRUB_DISABLE_OS_PROBER=false/' /etc/default/grub && grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=archKotta && grub-mkconfig -o /boot/grub/grub.cfg"
+umount -R /mnt
+echo "Готово! Перезагрузите ПК, вытащите флешку и запустите: archkotta-setup"

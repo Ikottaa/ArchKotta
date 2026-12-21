@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Установить archKotta
+Comment=Установка archKotta Linux на диск
+Exec=konsole -e sudo /usr/local/bin/archkotta-install
+Icon=system-software-install
+Terminal=false
+Type=Application
+Categories=System;

@@ -1,0 +1,15 @@
+[General]
+ColorScheme=BasileousDark
+Name=Basileous Dark
+shadeSortColumn=true
+widgetStyle=Breeze
+
+[Icons]
+Theme=breeze-dark
+
+[KDE]
+LookAndFeelPackage=org.kde.breezedark.desktop
+widgetStyle=Breeze
+
+[Sounds]
+Theme=ocean

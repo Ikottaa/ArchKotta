@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -e
+[[ $EUID -eq 0 ]] && { echo "Запустите от обычного пользователя без sudo!"; exit 1; }
+clear
+echo "=== Пост-установка софта и фиксов для archKotta ==="
+read -rp "Нажмите Enter для старта..."
+sudo sed -i '/^#\[multilib\]/,+1 s/^#//' /etc/pacman.conf
+sudo pacman -Syu --needed --noconfirm steam lib32-nvidia-utils lib32-vulkan-intel qbittorrent ffmpeg libreoffice-fresh libreoffice-fresh-ru pandoc-cli calibre ghostscript imagemagick poppler fuse2 linux-headers dkms
+yay -S --needed --noconfirm filee-bin
+mkdir -p ~/.local/share/applications ~/.local/bin
+printf "[Desktop Entry]\nName=Filee\nExec=env AVALONIA_USE_WAYLAND=0 AVALONIA_GLOBAL_SCALE_FACTOR=1.25 /opt/filee/Filee %%U\nIcon=filee\nType=Application\nCategories=Utility;\n" > ~/.local/share/applications/com.filee.app.desktop
+cd /tmp
+HAPP_URL="https://github.com""Happ-proxy/happ-desktop/releases/latest/download/Happ.linux.x64.pkg.tar.zst"
+curl -fL "$HAPP_URL" -o happ.pkg.tar.zst
+sudo pacman -U --noconfirm happ.pkg.tar.zst
+sudo mkdir -p /opt/happ/bin/core && sudo chown -R root:wheel /opt/happ/bin/core && sudo chmod -R 775 /opt/happ/bin/core
+for svc in $(pacman -Qlq happ-desktop | grep -E "\.service$"); do sudo systemctl enable --now "$(basename "$svc")" 2>/dev/null || true; done
+yay -S --needed --noconfirm artcraft-wordcraft-bin || true
+yay -S --needed --noconfirm artcraft-photocraft-bin || true
+yay -S --needed --noconfirm artcraft-bin || true
+for app in wordcraft photocraft artcraft; do if command -v "$app" >/dev/null 2>&1; then BIN=$(command -v "$app"); printf "#!/bin/sh\nWAYLAND_DISPLAY= exec %s \\\\n" "$BIN" > "$HOME/.local/bin/$app"; chmod +x "$HOME/.local/bin/$app"; fi; done
+read -rp "Установить DAMX для Acer Nitro/Predator? [Y/n]: " INS_DAMX
+if [[ ! "$INS_DAMX" =~ ^[Nn]$ ]]; then
+    cd /tmp && rm -rf Div-Acer-Manager-Max
+    DAMX_URL="https://github.com""PXDiv/Div-Acer-Manager-Max.git"
+    git clone "$DAMX_URL" && cd Div-Acer-Manager-Max
+    sed -i 's/strncpy(/strscpy(/g' */*.c 2>/dev/null || true
+    sudo ./setup.sh || true
+    sudo mkdir -p /etc/systemd/system/damx-daemon.service.d
+    printf "[Service]\nEnvironment=\LC_ALL=C\\nEnvironment=\LC_NUMERIC=C\\n" | sudo tee /etc/systemd/system/damx-daemon.service.d/locale-fix.conf >/dev/null
+    sudo systemctl daemon-reload && sudo systemctl restart damx-daemon.service 2>/dev/null || true
+fi
+kbuildsycoca6 2>/dev/null || true
+echo "Готово! Все программы и фиксы установлены."
